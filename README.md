@@ -1,70 +1,105 @@
-# Pyintel Lux
+# Pyintel Lux for Arduino
 
-> Open binary telemetry standard — zero-copy, sub-kilobyte observability from bare-metal microcontrollers to web dashboards.
+> Ultra-lightweight, zero-allocation binary telemetry and autonomous mesh networking engine for Arduino microcontrollers.
 
-**Short-form:** `lux` | **Sync magic:** `0x4C 0x58` (`LX`) | **Status:** In Production
-
-> This project is still in active development. Contributions are welcome — open an issue, start a discussion, or submit a PR.
+**Library:** `Pyintel_Lux` | **Sync Magic:** `0x4C 0x58` (`LX`) | **Status:** Production Ready
 
 ---
 
-## What is Pyintel Lux?
+## Overview
 
-Pyintel Lux is an open binary telemetry standard that does for constrained edge and embedded systems what OpenTelemetry does for cloud-native microservices — at 1/100th the footprint.
+**Pyintel Lux for Arduino** brings high-performance, sub-kilobyte binary observability and zero-configuration mesh networking to microcontrollers. Designed for zero runtime heap allocation (`no_std` / zero `malloc`), Lux provides microsecond-level telemetry emit times over Serial UART, UDP, ESP-NOW, BLE, and nRF radio.
 
-| | OpenTelemetry | Pyintel Lux |
-|---|---|---|
-| Wire format | JSON / Protobuf (HTTP) | 14-byte zero-copy binary frame |
-| MCU support | None | First-class `no_std` C & Rust |
-| Runtime RAM on device | MBs | `< 1 KB static` |
-| Transport | HTTP / gRPC | UART, CAN, UDP, ESP-NOW, WebSockets |
-| Topology | Cloud-centric | Edge-to-Edge P2P + Edge-to-Server |
-| String handling | Runtime formatting | Compile-time tokenization |
+### Key Features
+- **Zero Heap Allocation:** Pure stack/static memory execution (`< 1 KB` RAM footprint).
+- **Sub-Kilobyte Wire Frames:** 14-byte zero-copy binary frame with sync magic (`LX`), sequence tracking, and CRC validation.
+- **Autonomous Multi-Transport Mesh:** Multi-hop mesh routing across ESP-NOW, BLE, nRF24/nRF52, UDP, and Serial UART.
+- **Broad MCU Architecture Support:** AVR (Uno, Nano, Mega), SAMD21, RP2040 / RP2350, ESP32 (S3, C3, C6), ESP8266, STM32, and nRF52.
+- **Compile-Time Symbol Compression:** Tokenizes log/metric symbols to 16-bit IDs, eliminating expensive runtime string formatting.
 
 ---
 
-## Repository Structure
+## Installation
 
+### Via Arduino Library Manager
+Search for **`Pyintel_Lux`** in the Arduino IDE Library Manager and click **Install**.
+
+### Manual Installation
+1. Download or clone this repository into your Arduino `libraries` folder:
+   - **Windows:** `Documents/Arduino/libraries/Pyintel_Lux`
+   - **macOS / Linux:** `~/Arduino/libraries/Pyintel_Lux`
+2. Restart the Arduino IDE.
+
+---
+
+## Quickstart
+
+### 1. Basic Serial Telemetry
+```cpp
+#include <Pyintel_Lux.h>
+
+Lux lux;
+
+void setup() {
+    Serial.begin(115200);
+    lux.begin(Serial, 115200);
+}
+
+void loop() {
+    float temperature = 24.5f;
+    lux.trace(0x0101, temperature); // Emit symbol 0x0101 with float payload
+    lux.tick();
+    delay(1000);
+}
 ```
-pyintel-lux/
-├── spec/                    Wire frame spec & symbol dictionary schema
-├── lux-core/                Core frame assembly & sync protocol (C header)
-├── lux-emb/                 no_std MCU SDK — C and Rust (ESP32, RP2350, STM32)
-├── lux-client/              Desktop SDKs — Python, .NET, C++
-├── lux-web/                 @pyintel/lux-web — TypeScript / WASM decoder
-├── lux-bridge/              luxd — Rust ingest proxy & OTLP bridge
-├── lux-mesh/                Dynamic transport fallback manager
-├── tools/lux-dict-gen/      Compile-time symbol dictionary extractor
-├── examples/                Working end-to-end example sketches
-├── docs/                    Deep-dive documentation
-└── archive/                 Historical research experiments & empirical lab data
+
+### 2. Autonomous Mesh Node
+```cpp
+#include <Pyintel_Lux.h>
+
+Lux lux;
+
+void setup() {
+    Serial.begin(115200);
+    
+    // Join UUID-synchronized mesh network across available hardware transports
+    lux.beginMesh("f47ac10b-58cc-4372-a567-0e02b2c3d479");
+    
+    // Register message callback for specific symbol
+    lux.onMessage(0x0200, [](const lux_frame_t *frame) {
+        // Handle incoming mesh payload
+    });
+}
+
+void loop() {
+    lux.tick(); // Process transport queues & routing table
+    lux.broadcast(0x0100, (float)36.6f); // Broadcast payload to mesh swarm
+    delay(5000);
+}
 ```
 
 ---
 
-## Technical Blog & Empirical Benchmarks
+## Example Sketches
 
-- 📖 **[Research Overview & Results](archive/research/README.md)** — Complete 5-phase empirical hardware benchmarks.
-- ⚡ **[Phase 1 — UART Emit](archive/research/esp32/phase1-uart-emit/README.md)** — Hardware emission over USB-Serial (100% PDR, 4 µs emit time).
-- 📡 **[Phase 2 — UDP Stream over Wi-Fi](archive/research/esp32/phase2-udp-stream/README.md)** — Wireless UDP broadcast with 0.00 ms batched intra-delay & sequence loss tracking.
-- 🔗 **[Phase 3 — ESP-NOW P2P Mesh](archive/research/esp32/phase3-esp-now-mesh/README.md)** — Offline 2-board wireless mesh bridge (100% PDR, 4.06 ms latency).
-- 🗄️ **[Phase 4 — Host luxd Ingest Proxy](archive/research/host/luxd-ingest/README.md)** — Symbol dictionary de-tokenization & SQLite storage.
-- 🖥️ **[Phase 5 — Web Dashboard](archive/research/host/web-dashboard/README.md)** — Live WebSocket bridge & in-browser `DataView` Chart.js rendering.
+The library includes ready-to-run example sketches in `examples/`:
+- `01_BasicTrace` — Basic single-node binary telemetry over Serial UART.
+- `02_MultiSensor` — Zero-allocation multi-sensor channel logging.
+- `07_MeshPingPong` — P2P message ping-pong & round-trip timing.
+- `08_MeshBroadcast` — Swarm-wide mesh telemetry broadcasting.
+- `10_MeshSerialBridge` — Gateway bridge routing mesh packets to host `luxd`.
+- `17_MeshESP32DevKitNode` & `18_MeshESP32S3Node` — Dual-transport ESP-NOW & Wi-Fi mesh nodes.
 
 ---
 
-## Historical Research Lab Archive
+## Parent Repository & Further Information
 
-See [`archive/research/README.md`](archive/research/README.md) for the original research benchmarks with ESP32 hardware.
+For full wire frame specifications, empirical hardware benchmark reports, desktop/web SDKs (`luxd` Rust daemon, Python, TypeScript/WASM decoder), and symbol dictionary generation tools, please visit the parent repository:
+
+👉 **[Pyintel Lux Parent Repository](https://github.com/Pyintel/pyintel-lux)**
 
 ---
 
 ## License
 
-| Asset | License |
-|---|---|
-| `spec/` — Wire frame specification | CC0 1.0 (Public Domain) |
-| `lux-emb/` — MCU SDK | MIT |
-| `lux-bridge/` — `luxd` ingest proxy | Apache 2.0 |
-| `lux-client/`, `lux-web/` — SDKs | MIT |
-| Documentation | CC-BY-4.0 |
+Licensed under the **MIT License**. See `LICENSE` for details.
